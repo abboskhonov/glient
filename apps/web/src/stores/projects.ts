@@ -6,6 +6,7 @@ export interface TerminalTab {
   id: string;
   name: string;
   active: boolean;
+  agent?: string; // e.g. 'claude', 'codex', 'pi', 'hermes'
 }
 
 export interface Project {
@@ -153,7 +154,7 @@ export function useProjects() {
     },
 
     /** Add terminal placeholder to store */
-    addTerminal(projectId: string, name?: string): TerminalTab {
+    addTerminal(projectId: string, name?: string, agent?: string): TerminalTab {
       const project = projects().find((p) => p.id === projectId);
       if (!project) throw new Error('Project not found');
 
@@ -164,6 +165,7 @@ export function useProjects() {
         id: terminalId,
         name: terminalName,
         active: false,
+        agent,
       };
 
       setProjects((prev) =>

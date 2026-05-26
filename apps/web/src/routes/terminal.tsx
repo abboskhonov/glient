@@ -67,7 +67,7 @@ function TerminalPage() {
 
   const handleCreateTerminal = (projectId: string, agent?: string) => {
     const name = agent && agent !== 'terminal' ? agent : undefined;
-    const terminal = projectsStore.addTerminal(projectId, name);
+    const terminal = projectsStore.addTerminal(projectId, name, agent);
     projectsStore.setActiveTerminal(projectId, terminal.id);
     ensureExpanded(projectId);
   };

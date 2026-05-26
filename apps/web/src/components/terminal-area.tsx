@@ -113,6 +113,7 @@ export function TerminalArea(props: TerminalAreaProps) {
               <TerminalView
                 terminalId={terminal.id}
                 projectPath={props.projectPath}
+                agent={terminal.agent}
                 active={terminal.id === props.activeTerminalId}
               />
             )}

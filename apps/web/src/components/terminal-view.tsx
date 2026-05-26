@@ -18,6 +18,7 @@ import { getUserShell } from '@/stores/projects';
 interface TerminalViewProps {
   terminalId: string;
   projectPath: string;
+  agent?: string;
   active: boolean;
 }
 
@@ -235,6 +236,23 @@ export function TerminalView(props: TerminalViewProps) {
         term.write(data);
       }
     });
+
+    /* ── Auto-start agent ── */
+    if (props.agent && props.agent !== 'terminal') {
+      const commands: Record<string, string> = {
+        claude: 'claude',
+        codex: 'codex',
+        pi: 'pi',
+        hermes: 'hermes',
+      };
+      const cmd = commands[props.agent];
+      if (cmd) {
+        // Small delay so the shell prompt is ready
+        setTimeout(() => {
+          if (!disposed) pty.write(cmd + '\n');
+        }, 600);
+      }
+    }
 
     /* ── Resize observer ── */
     const resizeObserver = new ResizeObserver(() => {
