@@ -1,0 +1,16 @@
+{
+  "name": "glint",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter desktop dev",
+    "dev:web": "pnpm --filter web dev",
+    "dev:desktop": "pnpm --filter desktop dev",
+    "build": "pnpm --filter web build && pnpm --filter desktop build",
+    "build:web": "pnpm --filter web build",
+    "build:desktop": "pnpm --filter desktop build",
+    "lint": "pnpm -r lint",
+    "clean": "pnpm -r exec rm -rf dist node_modules/.cache"
+  },
+  "devDependencies": {}
+}
