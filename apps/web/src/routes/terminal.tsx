@@ -98,7 +98,7 @@ function TerminalPage() {
           onToggleProject={handleToggleProject}
         />
 
-        <SidebarInset>
+        <SidebarInset class="m-0 p-0 rounded-none shadow-none">
           <main class="flex flex-1 flex-col overflow-hidden">
             <Show
               when={activeProject()}

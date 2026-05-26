@@ -57,6 +57,8 @@ function playBell() {
 export function TerminalView(props: TerminalViewProps) {
   let containerRef: HTMLDivElement | undefined;
   let disposed = false;
+  let termRef: Terminal | undefined;
+  let fitRef: FitAddon | undefined;
 
   onMount(async () => {
     if (!containerRef || disposed) return;
@@ -81,7 +83,7 @@ export function TerminalView(props: TerminalViewProps) {
     ptyMap.set(props.terminalId, pty);
 
     /* ── xterm.js instance ── */
-    const term = new Terminal({
+    const term = termRef = new Terminal({
       cursorBlink: false,
       cursorStyle: 'bar',
       cursorInactiveStyle: 'outline',
@@ -123,7 +125,7 @@ export function TerminalView(props: TerminalViewProps) {
     });
 
     /* ── Addons ── */
-    const fitAddon = new FitAddon();
+    const fitAddon = fitRef = new FitAddon();
     const search = new SearchAddon();
     const clipboard = new ClipboardAddon();
     const unicode11 = new Unicode11Addon();
@@ -256,6 +258,20 @@ export function TerminalView(props: TerminalViewProps) {
       pty.kill();
       ptyMap.delete(props.terminalId);
       term.dispose();
+    });
+  });
+
+  /* ── Refit when this terminal becomes active ── */
+  createEffect(() => {
+    if (!props.active || !termRef || !fitRef || disposed) return;
+    // Defer to next frame so the display:block has reflowed
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!fitRef || !termRef || disposed) return;
+        fitRef.fit();
+        termRef.refresh(0, termRef.rows - 1);
+        termRef.focus();
+      });
     });
   });
 
