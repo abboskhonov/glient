@@ -20,6 +20,7 @@ interface TerminalViewProps {
   projectPath: string;
   agent?: string;
   active: boolean;
+  onExit?: () => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -254,6 +255,14 @@ export function TerminalView(props: TerminalViewProps) {
     pty.onData((data: Uint8Array) => {
       if (!disposed) {
         term.write(data);
+      }
+    });
+
+    /* ── Shell exit → close tab ── */
+    pty.onExit(() => {
+      if (!disposed) {
+        disposed = true;
+        props.onExit?.();
       }
     });
 

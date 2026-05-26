@@ -132,6 +132,7 @@ function TerminalPage() {
                   onNewTab={handleNewTab}
                   onCloseTab={handleCloseTab}
                   onSelectTab={handleSelectTab}
+                  onTerminalExit={handleCloseTab}
                 />
               )}
             </Show>

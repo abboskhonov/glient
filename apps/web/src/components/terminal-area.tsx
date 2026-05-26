@@ -58,6 +58,7 @@ interface TerminalAreaProps {
   onNewTab: () => void;
   onCloseTab: (terminalId: string) => void;
   onSelectTab: (terminalId: string) => void;
+  onTerminalExit?: (terminalId: string) => void;
 }
 
 export function TerminalArea(props: TerminalAreaProps) {
@@ -115,6 +116,7 @@ export function TerminalArea(props: TerminalAreaProps) {
                 projectPath={props.projectPath}
                 agent={terminal.agent}
                 active={terminal.id === props.activeTerminalId}
+                onExit={() => props.onTerminalExit?.(terminal.id)}
               />
             )}
           </For>
