@@ -5,27 +5,20 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { ClipboardAddon } from '@xterm/addon-clipboard';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/core';
+import { spawn } from 'tauri-pty';
+import type { IPty } from 'tauri-pty';
 import '@xterm/xterm/css/xterm.css';
+import { ptyMap } from '@/stores/projects';
+import { getUserShell } from '@/stores/projects';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
 interface TerminalViewProps {
-  sessionId: string;
+  terminalId: string;
+  projectPath: string;
   active: boolean;
-}
-
-/* ── Loading placeholder ── */
-function TerminalLoading() {
-  return (
-    <div class="absolute inset-0 flex flex-col items-center justify-center text-muted-foreground/60">
-      <div class="h-4 w-4 rounded-full border-2 border-muted-foreground/30 border-t-sidebar-primary animate-spin" />
-      <span class="text-xs mt-2">Starting shell…</span>
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -33,10 +26,16 @@ function TerminalLoading() {
 /* ------------------------------------------------------------------ */
 
 let suggestedRenderer: 'webgl' | 'dom' | undefined;
+let audioCtx: AudioContext | null = null;
+
+function getAudioCtx(): AudioContext {
+  if (!audioCtx) audioCtx = new AudioContext();
+  return audioCtx;
+}
 
 function playBell() {
   try {
-    const ctx = new AudioContext();
+    const ctx = getAudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'square';
@@ -57,17 +56,32 @@ function playBell() {
 
 export function TerminalView(props: TerminalViewProps) {
   let containerRef: HTMLDivElement | undefined;
-  let term: Terminal | undefined;
-  let fitAddon: FitAddon | undefined;
-  let unlistenOutput: UnlistenFn | undefined;
-  let unlistenClosed: UnlistenFn | undefined;
   let disposed = false;
 
   onMount(async () => {
-    if (!containerRef || disposed || !props.sessionId) return;
+    if (!containerRef || disposed) return;
+
+    const shell = await getUserShell();
+
+    /* ── Spawn PTY ── */
+    let pty: IPty;
+    try {
+      pty = await spawn(shell, [], {
+        cols: 80,
+        rows: 24,
+        cwd: props.projectPath,
+        env: { TERM: 'xterm-256color' },
+      });
+    } catch (e) {
+      console.error('Failed to spawn shell:', e);
+      return;
+    }
+
+    // Store pty reference for cleanup
+    ptyMap.set(props.terminalId, pty);
 
     /* ── xterm.js instance ── */
-    term = new Terminal({
+    const term = new Terminal({
       cursorBlink: false,
       cursorStyle: 'bar',
       cursorInactiveStyle: 'outline',
@@ -109,7 +123,7 @@ export function TerminalView(props: TerminalViewProps) {
     });
 
     /* ── Addons ── */
-    fitAddon = new FitAddon();
+    const fitAddon = new FitAddon();
     const search = new SearchAddon();
     const clipboard = new ClipboardAddon();
     const unicode11 = new Unicode11Addon();
@@ -124,8 +138,6 @@ export function TerminalView(props: TerminalViewProps) {
     /* ── Open terminal ── */
     term.open(containerRef);
 
-    // Only fit if the container is actually laid out
-    // (hidden containers report 0 dimensions and break sizing)
     if (containerRef.offsetParent !== null) {
       fitAddon.fit();
       term.focus();
@@ -139,9 +151,9 @@ export function TerminalView(props: TerminalViewProps) {
         webgl.onContextLoss(() => {
           webgl.dispose();
           suggestedRenderer = 'dom';
-          term?.refresh(0, (term?.rows ?? 1) - 1);
+          term.refresh(0, term.rows - 1);
         });
-        term?.loadAddon(webgl);
+        term.loadAddon(webgl);
       } catch {
         suggestedRenderer = 'dom';
       }
@@ -155,7 +167,7 @@ export function TerminalView(props: TerminalViewProps) {
     const el = term.element;
     if (el) {
       handleCopy = (e: ClipboardEvent) => {
-        const sel = term!.getSelection();
+        const sel = term.getSelection();
         if (!sel) return;
         const trimmed = sel.split('\n').map((l) => l.trimEnd()).join('\n');
         if (e.clipboardData) {
@@ -168,45 +180,25 @@ export function TerminalView(props: TerminalViewProps) {
       el.addEventListener('copy', handleCopy);
     }
 
-    /* ── Input -> PTY ── */
+    /* ── Data transport ── */
     const onDataDispose = term.onData((data) => {
-      invoke('write_to_session', { sessionId: props.sessionId, data }).catch(
-        console.error
-      );
+      pty.write(data);
     });
 
-    /* ── PTY output -> terminal ── */
-    unlistenOutput = await listen(
-      'session-output',
-      (event: { payload: [string, string] }) => {
-        const [id, data] = event.payload;
-        if (id === props.sessionId && term && !disposed) {
-          term.write(data);
-        }
+    pty.onData((data: Uint8Array) => {
+      if (!disposed) {
+        term.write(data);
       }
-    );
-
-    unlistenClosed = await listen(
-      'session-closed',
-      (event: { payload: string }) => {
-        if (event.payload === props.sessionId && term && !disposed) {
-          term.write('\r\n\x1b[31m[session closed]\x1b[0m\r\n');
-        }
-      }
-    );
+    });
 
     /* ── Resize observer ── */
     const resizeObserver = new ResizeObserver(() => {
-      if (!fitAddon || !term || disposed) return;
+      if (!fitAddon || disposed) return;
       const prevCols = term.cols;
       const prevRows = term.rows;
       fitAddon.fit();
       if (term.cols !== prevCols || term.rows !== prevRows) {
-        invoke('resize_session', {
-          sessionId: props.sessionId,
-          cols: term.cols,
-          rows: term.rows,
-        }).catch(console.error);
+        pty.resize(term.cols, term.rows);
       }
     });
     resizeObserver.observe(containerRef);
@@ -216,46 +208,12 @@ export function TerminalView(props: TerminalViewProps) {
       disposed = true;
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
-      unlistenOutput?.();
-      unlistenClosed?.();
       onDataDispose.dispose();
       if (handleCopy && el) el.removeEventListener('copy', handleCopy);
-      term?.dispose();
+      pty.kill();
+      ptyMap.delete(props.terminalId);
+      term.dispose();
     });
-  });
-
-  /* ── React to active prop changes ── */
-  createEffect(() => {
-    const isActive = props.active;
-    if (!term || !containerRef) return;
-
-    if (isActive) {
-      // Double rAF + setTimeout gives the browser time to reflow after
-      // the container becomes visible (offsetParent changes).
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            if (!term || !fitAddon || disposed) return;
-            fitAddon.fit();
-            term.refresh(0, term.rows - 1);
-            invoke('resize_session', {
-              sessionId: props.sessionId,
-              cols: term.cols,
-              rows: term.rows,
-            }).catch(console.error);
-            term.focus();
-          }, 0);
-        });
-      });
-    }
-  });
-
-  /* ── React to sessionId changes ── */
-  createEffect(() => {
-    const id = props.sessionId;
-    if (term && !disposed) {
-      term.clear();
-    }
   });
 
   return (

@@ -1,8 +1,4 @@
-mod pty;
-
-use pty::SessionManager;
 use serde::Serialize;
-use tauri::Manager;
 
 #[derive(Serialize)]
 struct DirEntry {
@@ -84,80 +80,12 @@ fn get_user_shell() -> String {
     "/bin/sh".to_string()
 }
 
-/* ── PTY commands ── */
-
-#[tauri::command]
-async fn create_session(
-    state: tauri::State<'_, SessionManager>,
-    name: String,
-    project_path: Option<String>,
-    workspace_id: Option<String>,
-    cols: u16,
-    rows: u16,
-) -> Result<String, String> {
-    let manager = state.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        manager.create_session(name, project_path, workspace_id, cols, rows)
-    })
-    .await
-    .map_err(|e| format!("Task panicked: {}", e))?
-}
-
-#[tauri::command]
-fn write_to_session(
-    state: tauri::State<'_, SessionManager>,
-    session_id: String,
-    data: String,
-) -> Result<(), String> {
-    state.write_to_session(&session_id, &data)
-}
-
-#[tauri::command]
-fn resize_session(
-    state: tauri::State<'_, SessionManager>,
-    session_id: String,
-    cols: u16,
-    rows: u16,
-) -> Result<(), String> {
-    state.resize_session(&session_id, cols, rows)
-}
-
-#[tauri::command]
-fn list_sessions(
-    state: tauri::State<'_, SessionManager>,
-) -> Vec<(String, String, Option<String>, Option<String>)> {
-    state.list_sessions()
-}
-
-#[tauri::command]
-fn kill_session(
-    state: tauri::State<'_, SessionManager>,
-    session_id: String,
-) -> Result<(), String> {
-    state.kill_session(&session_id)
-}
-
-#[tauri::command]
-fn rename_session(
-    state: tauri::State<'_, SessionManager>,
-    session_id: String,
-    name: String,
-) -> Result<(), String> {
-    state.rename_session(&session_id, &name)
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let session_manager = SessionManager::new();
-
     tauri::Builder::default()
+        .plugin(tauri_plugin_pty::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(session_manager)
         .setup(|app| {
-            let handle = app.handle().clone();
-            let manager = app.state::<SessionManager>();
-            manager.set_app_handle(handle);
-
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -172,12 +100,6 @@ pub fn run() {
             home_dir,
             pick_folder_portal,
             get_user_shell,
-            create_session,
-            write_to_session,
-            resize_session,
-            list_sessions,
-            kill_session,
-            rename_session,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

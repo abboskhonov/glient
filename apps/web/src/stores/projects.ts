@@ -1,11 +1,10 @@
 import { createSignal } from 'solid-js';
 import { invoke } from '@tauri-apps/api/core';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { IPty } from 'tauri-pty';
 
 export interface TerminalTab {
   id: string;
   name: string;
-  sessionId: string; // empty while spawning
   active: boolean;
 }
 
@@ -41,82 +40,22 @@ function basename(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
-const PROJECTS_KEY = 'glint-projects';
-const ACTIVE_PROJECT_KEY = 'glint-active-project';
-
-function loadProjects(): Project[] {
-  try {
-    const stored = localStorage.getItem(PROJECTS_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as Project[];
-      // Sessions don't survive reloads, so strip terminal state
-      return parsed.map((p) => ({ ...p, terminals: [], activeTerminalId: undefined }));
-    }
-  } catch (e) {
-    console.error('Failed to load projects from localStorage:', e);
-  }
-  return [];
+let userShell = '';
+export async function getUserShell(): Promise<string> {
+  if (userShell) return userShell;
+  userShell = await invoke<string>('get_user_shell');
+  return userShell;
 }
 
-function loadActiveProjectId(projects: Project[]): string | undefined {
-  try {
-    const stored = localStorage.getItem(ACTIVE_PROJECT_KEY);
-    if (stored && projects.some((p) => p.id === stored)) {
-      return stored;
-    }
-  } catch (e) {
-    console.error('Failed to load active project from localStorage:', e);
-  }
-  return undefined;
+function shellName(path: string): string {
+  return path.split('/').pop() || 'sh';
 }
 
-const initialProjects = loadProjects();
-const [projects, _setProjects] = createSignal<Project[]>(initialProjects);
-const [activeProjectId, _setActiveProjectId] = createSignal<string | undefined>(loadActiveProjectId(initialProjects));
+const [projects, setProjects] = createSignal<Project[]>([]);
+const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>();
 
-function setProjects(value: Project[] | ((prev: Project[]) => Project[])) {
-  const next = typeof value === 'function' ? (value as (prev: Project[]) => Project[])(projects()) : value;
-  _setProjects(next);
-  try {
-    localStorage.setItem(PROJECTS_KEY, JSON.stringify(next));
-  } catch (e) {
-    console.error('Failed to save projects:', e);
-  }
-}
-
-function setActiveProjectId(value: string | undefined | ((prev: string | undefined) => string | undefined)) {
-  const next = typeof value === 'function' ? (value as (prev: string | undefined) => string | undefined)(activeProjectId()) : value;
-  _setActiveProjectId(next as any);
-  try {
-    if (next) localStorage.setItem(ACTIVE_PROJECT_KEY, next);
-    else localStorage.removeItem(ACTIVE_PROJECT_KEY);
-  } catch (e) {
-    console.error('Failed to save active project:', e);
-  }
-}
-
-// Listen for session-closed events from Rust
-let unlistenClosed: UnlistenFn | null = null;
-
-async function initListener() {
-  if (unlistenClosed) return;
-  unlistenClosed = await listen(
-    'session-closed',
-    (event: { payload: string }) => {
-      const closedSessionId = event.payload;
-      setProjects((prev) =>
-        prev.map((p) => ({
-          ...p,
-          terminals: p.terminals.map((t) =>
-            t.sessionId === closedSessionId ? { ...t, name: t.name + ' (closed)' } : t
-          ),
-        }))
-      );
-    }
-  );
-}
-
-initListener().catch(console.error);
+// Pty instances live outside signals — they're not serializable
+export const ptyMap = new Map<string, IPty>();
 
 export function useProjects() {
   return {
@@ -151,8 +90,10 @@ export function useProjects() {
       const project = projects().find((p) => p.id === id);
       if (project) {
         project.terminals.forEach((t) => {
-          if (t.sessionId) {
-            invoke('kill_session', { sessionId: t.sessionId }).catch(console.error);
+          const pty = ptyMap.get(t.id);
+          if (pty) {
+            pty.kill();
+            ptyMap.delete(t.id);
           }
         });
       }
@@ -169,19 +110,17 @@ export function useProjects() {
       setActiveProjectId(id);
     },
 
-    /** Add terminal instantly — spawn shell in background */
-    addTerminal(projectId: string, name?: string) {
+    /** Add terminal placeholder to store */
+    addTerminal(projectId: string, name?: string): TerminalTab {
       const project = projects().find((p) => p.id === projectId);
-      if (!project) return;
+      if (!project) throw new Error('Project not found');
 
       const terminalId = generateId();
       const terminalName = name || `terminal ${project.terminals.length + 1}`;
 
-      // 1. Show tab immediately
-      const placeholder: TerminalTab = {
+      const tab: TerminalTab = {
         id: terminalId,
         name: terminalName,
-        sessionId: '',
         active: false,
       };
 
@@ -190,50 +129,14 @@ export function useProjects() {
           p.id === projectId
             ? {
                 ...p,
-                terminals: [...p.terminals, placeholder],
+                terminals: [...p.terminals, tab],
                 activeTerminalId: terminalId,
               }
             : p
         )
       );
 
-      // 2. Spawn shell in background
-      invoke<string>('create_session', {
-        name: `${project.name}: ${terminalName}`,
-        projectPath: project.path,
-        workspaceId: projectId,
-        cols: 80,
-        rows: 24,
-      }).then((sessionId) => {
-        setProjects((prev) =>
-          prev.map((p) =>
-            p.id === projectId
-              ? {
-                  ...p,
-                  terminals: p.terminals.map((t) =>
-                    t.id === terminalId ? { ...t, sessionId } : t
-                  ),
-                }
-              : p
-          )
-        );
-      }).catch((err) => {
-        console.error('Failed to spawn shell:', err);
-        setProjects((prev) =>
-          prev.map((p) =>
-            p.id === projectId
-              ? {
-                  ...p,
-                  terminals: p.terminals.map((t) =>
-                    t.id === terminalId ? { ...t, name: t.name + ' (failed)' } : t
-                  ),
-                }
-              : p
-          )
-        );
-      });
-
-      return placeholder;
+      return tab;
     },
 
     setActiveTerminal(projectId: string, terminalId: string) {
@@ -254,12 +157,10 @@ export function useProjects() {
     },
 
     removeTerminal(projectId: string, terminalId: string) {
-      const project = projects().find((p) => p.id === projectId);
-      if (!project) return;
-
-      const terminal = project.terminals.find((t) => t.id === terminalId);
-      if (terminal?.sessionId) {
-        invoke('kill_session', { sessionId: terminal.sessionId }).catch(console.error);
+      const pty = ptyMap.get(terminalId);
+      if (pty) {
+        pty.kill();
+        ptyMap.delete(terminalId);
       }
 
       setProjects((prev) =>

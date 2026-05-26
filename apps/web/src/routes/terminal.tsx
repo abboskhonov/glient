@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/solid-router';
 import {
   SidebarInset,
   SidebarProvider,
-  SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { ProjectSidebar } from '@/components/project-sidebar';
 import { TerminalArea } from '@/components/terminal-area';
@@ -31,11 +30,10 @@ function TerminalPage() {
     ensureExpanded(id);
   };
 
-  const handleNewTab = async () => {
+  const handleNewTab = () => {
     const project = activeProject();
     if (!project) return;
-    const terminal = await projectsStore.addTerminal(project.id);
-    if (!terminal) return;
+    const terminal = projectsStore.addTerminal(project.id);
     projectsStore.setActiveTerminal(project.id, terminal.id);
   };
 
@@ -101,20 +99,6 @@ function TerminalPage() {
         />
 
         <SidebarInset>
-          <header class="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-            <SidebarTrigger class="-ml-1 size-7" />
-            <div class="h-3.5 w-px bg-border mx-0.5" />
-            <span class="text-xs font-medium text-muted-foreground truncate">
-              {activeProject()?.name ?? 'Glint'}
-            </span>
-            <Show when={activeProject()?.path}>
-              {(path) => (
-                <span class="text-[10px] text-muted-foreground/50 truncate ml-1.5">
-                  {path()}
-                </span>
-              )}
-            </Show>
-          </header>
           <main class="flex flex-1 flex-col overflow-hidden">
             <Show
               when={activeProject()}
@@ -131,6 +115,7 @@ function TerminalPage() {
             >
               {(project) => (
                 <TerminalArea
+                  projectPath={project().path}
                   terminals={project().terminals}
                   activeTerminalId={project().activeTerminalId}
                   onNewTab={handleNewTab}

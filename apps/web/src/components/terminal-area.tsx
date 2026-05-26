@@ -52,6 +52,7 @@ function TabBarItem(props: {
 
 /* ─── TerminalArea ─── */
 interface TerminalAreaProps {
+  projectPath: string;
   terminals: TerminalTab[];
   activeTerminalId?: string;
   onNewTab: () => void;
@@ -109,22 +110,11 @@ export function TerminalArea(props: TerminalAreaProps) {
         >
           <For each={props.terminals}>
             {(terminal) => (
-              <Show
-                when={terminal.sessionId}
-                fallback={
-                  <Show when={terminal.id === props.activeTerminalId}>
-                    <div class="absolute inset-0 flex flex-col items-center justify-center text-muted-foreground/60">
-                      <div class="h-4 w-4 rounded-full border-2 border-muted-foreground/30 border-t-sidebar-primary animate-spin" />
-                      <span class="text-xs mt-2">Starting shell…</span>
-                    </div>
-                  </Show>
-                }
-              >
-                <TerminalView
-                  sessionId={terminal.sessionId}
-                  active={terminal.id === props.activeTerminalId}
-                />
-              </Show>
+              <TerminalView
+                terminalId={terminal.id}
+                projectPath={props.projectPath}
+                active={terminal.id === props.activeTerminalId}
+              />
             )}
           </For>
         </Show>
