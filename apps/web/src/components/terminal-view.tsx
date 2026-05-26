@@ -1,6 +1,5 @@
 import { onCleanup, onMount, createEffect } from 'solid-js';
 import { Terminal } from '@xterm/xterm';
-import { WebglAddon } from '@xterm/addon-webgl';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { ClipboardAddon } from '@xterm/addon-clipboard';
@@ -27,7 +26,6 @@ interface TerminalViewProps {
 /*  Globals                                                            */
 /* ------------------------------------------------------------------ */
 
-let suggestedRenderer: 'webgl' | 'dom' | undefined;
 let audioCtx: AudioContext | null = null;
 
 function getAudioCtx(): AudioContext {
@@ -52,7 +50,7 @@ function playBell() {
   }
 }
 
-/** xterm.js theme — hardcoded hex (canvas doesn't support oklch) */
+/** xterm.js theme */
 function getTerminalTheme() {
   return {
     background: '#0e0e0e',
@@ -89,6 +87,7 @@ export function TerminalView(props: TerminalViewProps) {
   let disposed = false;
   let termRef: Terminal | undefined;
   let fitRef: FitAddon | undefined;
+  let ptyRef: IPty | undefined;
 
   onMount(async () => {
     if (!containerRef || disposed) return;
@@ -96,9 +95,8 @@ export function TerminalView(props: TerminalViewProps) {
     const shell = await getUserShell();
 
     /* ── Spawn PTY ── */
-    let pty: IPty;
     try {
-      pty = await spawn(shell, [], {
+      ptyRef = await spawn(shell, [], {
         cols: 80,
         rows: 24,
         cwd: props.projectPath,
@@ -109,8 +107,7 @@ export function TerminalView(props: TerminalViewProps) {
       return;
     }
 
-    // Store pty reference for cleanup
-    ptyMap.set(props.terminalId, pty);
+    ptyMap.set(props.terminalId, ptyRef);
 
     /* ── xterm.js instance ── */
     const term = termRef = new Terminal({
@@ -147,26 +144,11 @@ export function TerminalView(props: TerminalViewProps) {
     /* ── Open terminal ── */
     term.open(containerRef);
 
+    /* ── Fit immediately ── */
     if (containerRef.offsetParent !== null) {
       fitAddon.fit();
-      term.focus();
     }
-
-    /* ── WebGL renderer (deferred) ── */
-    const rafId = requestAnimationFrame(() => {
-      if (disposed || suggestedRenderer === 'dom') return;
-      try {
-        const webgl = new WebglAddon();
-        webgl.onContextLoss(() => {
-          webgl.dispose();
-          suggestedRenderer = 'dom';
-          term.refresh(0, term.rows - 1);
-        });
-        term.loadAddon(webgl);
-      } catch {
-        suggestedRenderer = 'dom';
-      }
-    });
+    term.focus();
 
     /* ── Native key bindings ── */
     term.attachCustomKeyEventHandler((event) => {
@@ -176,21 +158,18 @@ export function TerminalView(props: TerminalViewProps) {
       const alt = event.altKey;
       const shift = event.shiftKey;
 
-      // Ctrl+Backspace → delete previous word (^W / unix-word-rubout)
       if (ctrl && !alt && !shift && event.key === 'Backspace') {
         event.preventDefault();
-        pty.write('\x17');
+        ptyRef?.write('\x17');
         return false;
       }
 
-      // Ctrl+Delete → delete next word (ESC-d)
       if (ctrl && !alt && !shift && event.key === 'Delete') {
         event.preventDefault();
-        pty.write('\x1bd');
+        ptyRef?.write('\x1bd');
         return false;
       }
 
-      // Ctrl+Shift+C → copy selection
       if (ctrl && shift && event.key.toLowerCase() === 'c') {
         event.preventDefault();
         const sel = term.getSelection();
@@ -198,16 +177,14 @@ export function TerminalView(props: TerminalViewProps) {
         return false;
       }
 
-      // Ctrl+Shift+V → paste
       if (ctrl && shift && event.key.toLowerCase() === 'v') {
         event.preventDefault();
         navigator.clipboard.readText().then((text) => {
-          pty.write(text);
+          ptyRef?.write(text);
         }).catch(() => {});
         return false;
       }
 
-      // Let everything else pass through to xterm.js normally
       return true;
     });
 
@@ -234,17 +211,17 @@ export function TerminalView(props: TerminalViewProps) {
 
     /* ── Data transport ── */
     const onDataDispose = term.onData((data) => {
-      pty.write(data);
+      ptyRef?.write(data);
     });
 
-    pty.onData((data: Uint8Array) => {
+    ptyRef.onData((data: Uint8Array) => {
       if (!disposed) {
         term.write(data);
       }
     });
 
     /* ── Shell exit → close tab ── */
-    pty.onExit(() => {
+    ptyRef.onExit(() => {
       if (!disposed) {
         disposed = true;
         props.onExit?.();
@@ -261,9 +238,8 @@ export function TerminalView(props: TerminalViewProps) {
       };
       const cmd = commands[props.agent];
       if (cmd) {
-        // Small delay so the shell prompt is ready
         setTimeout(() => {
-          if (!disposed) pty.write(cmd + '\n');
+          if (!disposed) ptyRef?.write(cmd + '\n');
         }, 600);
       }
     }
@@ -275,7 +251,7 @@ export function TerminalView(props: TerminalViewProps) {
       const prevRows = term.rows;
       fitAddon.fit();
       if (term.cols !== prevCols || term.rows !== prevRows) {
-        pty.resize(term.cols, term.rows);
+        ptyRef?.resize(term.cols, term.rows);
       }
     });
     resizeObserver.observe(containerRef);
@@ -283,25 +259,26 @@ export function TerminalView(props: TerminalViewProps) {
     /* ── Cleanup ── */
     onCleanup(() => {
       disposed = true;
-      cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       onDataDispose.dispose();
       if (handleCopy && el) el.removeEventListener('copy', handleCopy);
-      pty.kill();
+      ptyRef?.kill();
       ptyMap.delete(props.terminalId);
       term.dispose();
     });
   });
 
-  /* ── Refit when this terminal becomes active ── */
+  /* ── Refit + focus when this terminal becomes active ── */
   createEffect(() => {
     if (!props.active || !fitRef || !termRef || disposed) return;
-    // Defer to next frame so the display:block has reflowed
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (!fitRef || !termRef || disposed) return;
         fitRef.fit();
         termRef.refresh(0, termRef.rows - 1);
+        if (ptyRef) {
+          ptyRef.resize(termRef.cols, termRef.rows);
+        }
         termRef.focus();
       });
     });
@@ -310,8 +287,11 @@ export function TerminalView(props: TerminalViewProps) {
   return (
     <div
       ref={containerRef}
-      class="absolute inset-0 bg-background"
-      style={{ display: props.active ? 'block' : 'none' }}
+      class="absolute inset-0 min-w-0 min-h-0"
+      style={{ 
+        display: props.active ? 'block' : 'none',
+        background: '#0e0e0e',
+      }}
     />
   );
 }
