@@ -9,8 +9,24 @@ import {
   SidebarMenuAction,
   SidebarGroupAction,
 } from '@/components/ui/sidebar';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
+  DropdownMenuGroup,
+} from '@/components/ui/dropdown-menu';
 import { AppSidebar } from './sidebar';
 import type { Project } from '@/stores/projects';
+
+/* ─── Agent definitions ─── */
+interface AgentOption {
+  id: string;
+  label: string;
+  icon: (props: { class?: string }) => ReturnType<typeof LogoIcon>;
+}
 
 /* ─── Icons ─── */
 const LogoIcon = (props: { class?: string }) => (
@@ -63,6 +79,39 @@ const CloseIcon = (props: { class?: string }) => (
   </svg>
 );
 
+const SparklesIcon = (props: { class?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={props.class}>
+    <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .963L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+  </svg>
+);
+
+const BotIcon = (props: { class?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={props.class}>
+    <path d="M12 8V4H8" /><rect width="16" height="12" x="4" y="8" rx="2" /><path d="M2 14h2" /><path d="M20 14h2" /><path d="M15 13v2" /><path d="M9 13v2" />
+  </svg>
+);
+
+const CodeIcon = (props: { class?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={props.class}>
+    <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
+  </svg>
+);
+
+const FlameIcon = (props: { class?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={props.class}>
+    <path d="M12 2c0 0-1.5 3-1.5 5.5S11 11 11 14c0 0-3-1.5-3-4.5 0 0-1.5 3-1.5 6.5 0 4.5 3.5 6 5.5 6s5.5-1.5 5.5-6c0-3.5-1.5-6.5-1.5-6.5 0 3-3 4.5-3 4.5 0-3 .5-4.5 .5-6.5S12 2 12 2z" />
+  </svg>
+);
+
+/* ─── Agent list ─── */
+const AGENTS: AgentOption[] = [
+  { id: 'terminal', label: 'Terminal', icon: TerminalIcon },
+  { id: 'claude', label: 'Claude Code', icon: SparklesIcon },
+  { id: 'codex', label: 'Codex', icon: CodeIcon },
+  { id: 'pi', label: 'Pi', icon: BotIcon },
+  { id: 'hermes', label: 'Hermes', icon: FlameIcon },
+];
+
 /* ─── Props ─── */
 interface ProjectSidebarProps {
   projects: Project[];
@@ -70,7 +119,7 @@ interface ProjectSidebarProps {
   activeTerminalId?: string;
   expandedProjectIds: string[];
   onAddProject: () => void;
-  onCreateTerminal: (projectId: string) => void;
+  onCreateTerminal: (projectId: string, agent?: string) => void;
   onSelectProject: (id: string) => void;
   onSelectTerminal: (projectId: string, terminalId: string) => void;
   onRemoveProject: (id: string) => void;
@@ -154,16 +203,39 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
                           <FolderIcon class="size-4 shrink-0 text-sidebar-foreground/60" />
                           <span class="truncate">{project.name}</span>
                         </SidebarMenuButton>
-                        <SidebarMenuAction
-                          showOnHover
-                          title={`New terminal in ${project.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            props.onCreateTerminal(project.id);
-                          }}
-                        >
-                          <PlusIcon class="size-4" />
-                        </SidebarMenuAction>
+
+                        {/* Dropdown for new terminal / agent */}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            as={SidebarMenuAction}
+                            showOnHover
+                            title={`New session in ${project.name}`}
+                            onClick={(e: Event) => e.stopPropagation()}
+                          >
+                            <PlusIcon class="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent class="min-w-40" align="end">
+                            <DropdownMenuGroup>
+                              <DropdownMenuLabel>New Session</DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              <For each={AGENTS}>
+                                {(agent) => {
+                                  const Icon = agent.icon;
+                                  return (
+                                    <DropdownMenuItem
+                                      onSelect={() =>
+                                        props.onCreateTerminal(project.id, agent.id)
+                                      }
+                                    >
+                                      <Icon class="size-4 text-muted-foreground" />
+                                      <span>{agent.label}</span>
+                                    </DropdownMenuItem>
+                                  );
+                                }}
+                              </For>
+                            </DropdownMenuGroup>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </SidebarMenuItem>
 
                       {/* Terminal tabs */}

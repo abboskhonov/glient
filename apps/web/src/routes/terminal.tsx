@@ -65,8 +65,10 @@ function TerminalPage() {
     projectsStore.removeProject(id);
   };
 
-  const handleCreateTerminal = (projectId: string) => {
-    projectsStore.addTerminal(projectId);
+  const handleCreateTerminal = (projectId: string, agent?: string) => {
+    const name = agent && agent !== 'terminal' ? agent : undefined;
+    const terminal = projectsStore.addTerminal(projectId, name);
+    projectsStore.setActiveTerminal(projectId, terminal.id);
     ensureExpanded(projectId);
   };
 
