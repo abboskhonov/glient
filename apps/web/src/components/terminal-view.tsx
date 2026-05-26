@@ -159,6 +159,49 @@ export function TerminalView(props: TerminalViewProps) {
       }
     });
 
+    /* ── Native key bindings ── */
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== 'keydown') return true;
+
+      const ctrl = event.ctrlKey || event.metaKey;
+      const alt = event.altKey;
+      const shift = event.shiftKey;
+
+      // Ctrl+Backspace → delete previous word (^W / unix-word-rubout)
+      if (ctrl && !alt && !shift && event.key === 'Backspace') {
+        event.preventDefault();
+        pty.write('\x17');
+        return false;
+      }
+
+      // Ctrl+Delete → delete next word (ESC-d)
+      if (ctrl && !alt && !shift && event.key === 'Delete') {
+        event.preventDefault();
+        pty.write('\x1bd');
+        return false;
+      }
+
+      // Ctrl+Shift+C → copy selection
+      if (ctrl && shift && event.key.toLowerCase() === 'c') {
+        event.preventDefault();
+        const sel = term.getSelection();
+        if (sel) navigator.clipboard.writeText(sel);
+        return false;
+      }
+
+      // Ctrl+Shift+V → paste
+      if (ctrl && shift && event.key.toLowerCase() === 'v') {
+        event.preventDefault();
+        navigator.clipboard.readText().then((text) => {
+          pty.write(text);
+        }).catch(() => {});
+        return false;
+      }
+
+      // Let everything else pass through to xterm.js normally
+      return true;
+    });
+
     /* ── Audio bell ── */
     term.onBell(() => playBell());
 
