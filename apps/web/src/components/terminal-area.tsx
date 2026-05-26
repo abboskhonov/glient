@@ -62,7 +62,7 @@ interface TerminalAreaProps {
 
 export function TerminalArea(props: TerminalAreaProps) {
   return (
-    <div class="flex flex-col h-full w-full bg-[#0e0e0e]">
+    <div class="flex flex-col h-full w-full bg-background">
       {/* ── Tab bar ── */}
       <div class="flex items-center h-8 border-b border-border/30 bg-muted/20 shrink-0">
         <div class="flex flex-1 overflow-x-auto scrollbar-none">
