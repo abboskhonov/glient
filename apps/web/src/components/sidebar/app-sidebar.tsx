@@ -11,7 +11,7 @@ import type { NavItem, CollapsibleSection } from './types';
 import type { Component, JSX } from 'solid-js';
 
 interface AppSidebarProps {
-  logo: {
+  logo?: {
     icon: Component<{ class?: string }>;
     title: string;
     subtitle?: string;
@@ -36,7 +36,7 @@ export function AppSidebar(props: AppSidebarProps) {
       variant={props.variant ?? 'sidebar'}
       collapsible="icon"
     >
-      <NavHeader logo={props.logo} />
+      {props.logo && <NavHeader logo={props.logo} />}
       <SidebarContent>
         {props.navMain && props.navMain.length > 0 && (
           <NavMain items={props.navMain} />

@@ -94,7 +94,7 @@ function TerminalPage() {
 
   return (
     <SidebarProvider defaultOpen={true}>
-      <div class="flex min-h-svh w-full">
+      <div class="flex h-full w-full">
         <ProjectSidebar
           projects={projectsStore.projects()}
           activeProjectId={projectsStore.activeProjectId()}

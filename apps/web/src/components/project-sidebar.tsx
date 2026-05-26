@@ -134,17 +134,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
 
   return (
     <AppSidebar
-      logo={{
-        icon: LogoIcon,
-        title: 'Glint',
-        subtitle: 'Terminal Multiplexer',
-      }}
-      footer={{
-        status: {
-          label: `${props.projects.length} project${props.projects.length === 1 ? '' : 's'}`,
-          color: '#22c55e',
-        },
-      }}
+
     >
       {/* ── Projects ── */}
       <SidebarGroup>

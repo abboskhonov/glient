@@ -52,46 +52,31 @@ function playBell() {
   }
 }
 
-/** Read CSS custom property from the document root */
-function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#000';
-}
-
-/** Build xterm theme from CSS custom properties */
+/** xterm.js theme — hardcoded hex (canvas doesn't support oklch) */
 function getTerminalTheme() {
-  const bg = cssVar('--background');
-  const fg = cssVar('--foreground');
-  const muted = cssVar('--muted-foreground');
-  const primary = cssVar('--primary');
-  const accent = cssVar('--accent');
-  const destructive = cssVar('--destructive');
-  const ring = cssVar('--ring');
-  const sidebar = cssVar('--sidebar');
-  const sidebarPrimary = cssVar('--sidebar-primary');
-
   return {
-    background: bg,
-    foreground: fg,
-    cursor: fg,
-    cursorAccent: bg,
-    selectionBackground: `${primary}40`,
-    selectionForeground: fg,
-    black: sidebar,
-    red: destructive,
+    background: '#0e0e0e',
+    foreground: '#e5e5e5',
+    cursor: '#e5e5e5',
+    cursorAccent: '#0e0e0e',
+    selectionBackground: 'rgba(99,102,241,0.25)',
+    selectionForeground: '#e5e5e5',
+    black: '#1c1c1c',
+    red: '#ef4444',
     green: '#22c55e',
     yellow: '#eab308',
     blue: '#3b82f6',
     magenta: '#a855f7',
     cyan: '#06b6d4',
-    white: muted,
-    brightBlack: ring,
+    white: '#a6a6a6',
+    brightBlack: '#454545',
     brightRed: '#f87171',
     brightGreen: '#4ade80',
     brightYellow: '#facc15',
     brightBlue: '#60a5fa',
     brightMagenta: '#c084fc',
     brightCyan: '#22d3ee',
-    brightWhite: fg,
+    brightWhite: '#f5f5f5',
   };
 }
 

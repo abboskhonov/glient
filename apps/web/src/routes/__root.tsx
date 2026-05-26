@@ -1,5 +1,6 @@
 import { Link, Outlet, createRootRoute } from '@tanstack/solid-router';
 import { TanStackRouterDevtools } from '@tanstack/solid-router-devtools';
+import { TitleBar } from '@/components/title-bar';
 
 export const Route = createRootRoute({
   component: RootComponent,
@@ -15,9 +16,12 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   return (
-    <>
-      <Outlet />
+    <div class="flex flex-col h-screen overflow-hidden">
+      <TitleBar />
+      <div class="flex-1 min-h-0">
+        <Outlet />
+      </div>
       <TanStackRouterDevtools position="bottom-right" />
-    </>
+    </div>
   );
 }
