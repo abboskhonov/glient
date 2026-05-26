@@ -43,6 +43,12 @@ function TerminalPage() {
     projectsStore.removeTerminal(project.id, terminalId);
   };
 
+  const handleRemoveTerminal = (_projectId: string, terminalId: string) => {
+    const project = activeProject();
+    if (!project) return;
+    projectsStore.removeTerminal(project.id, terminalId);
+  };
+
   const handleSelectTab = (terminalId: string) => {
     const project = activeProject();
     if (!project) return;
@@ -90,11 +96,14 @@ function TerminalPage() {
         <ProjectSidebar
           projects={projectsStore.projects()}
           activeProjectId={projectsStore.activeProjectId()}
+          activeTerminalId={activeProject()?.activeTerminalId}
           expandedProjectIds={expandedProjectIds()}
           onAddProject={projectsStore.addProject}
           onCreateTerminal={handleCreateTerminal}
           onSelectProject={handleSelectProject}
+          onSelectTerminal={(_, terminalId) => handleSelectTab(terminalId)}
           onRemoveProject={handleRemoveProject}
+          onRemoveTerminal={handleRemoveTerminal}
           onToggleProject={handleToggleProject}
         />
 
