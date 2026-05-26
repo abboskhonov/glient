@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createSignal, createEffect } from 'solid-js';
 import { invoke } from '@tauri-apps/api/core';
 import type { IPty } from 'tauri-pty';
 
@@ -16,6 +16,9 @@ export interface Project {
   terminals: TerminalTab[];
   activeTerminalId?: string;
 }
+
+const STORAGE_KEY = 'glint:projects:v1';
+const ACTIVE_KEY = 'glint:active-project';
 
 const COLORS = [
   'bg-red-500', 'bg-orange-500', 'bg-amber-500', 'bg-green-500',
@@ -47,12 +50,51 @@ export async function getUserShell(): Promise<string> {
   return userShell;
 }
 
-function shellName(path: string): string {
-  return path.split('/').pop() || 'sh';
+/* ── Persistence helpers ── */
+
+function loadProjects(): Project[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Project[];
+    // PTY processes don't survive app restart — strip ephemeral state
+    return parsed.map((p) => ({
+      ...p,
+      terminals: [],
+      activeTerminalId: undefined,
+    }));
+  } catch {
+    return [];
+  }
 }
 
-const [projects, setProjects] = createSignal<Project[]>([]);
-const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>();
+function loadActiveId(): string | undefined {
+  try {
+    return localStorage.getItem(ACTIVE_KEY) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function persist(projects: Project[], activeId?: string) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+    if (activeId) localStorage.setItem(ACTIVE_KEY, activeId);
+    else localStorage.removeItem(ACTIVE_KEY);
+  } catch {
+    // storage full or disabled — silently ignore
+  }
+}
+
+/* ── Signals ── */
+
+const [projects, setProjects] = createSignal<Project[]>(loadProjects());
+const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(loadActiveId());
+
+// Auto-persist whenever state changes
+createEffect(() => {
+  persist(projects(), activeProjectId());
+});
 
 // Pty instances live outside signals — they're not serializable
 export const ptyMap = new Map<string, IPty>();

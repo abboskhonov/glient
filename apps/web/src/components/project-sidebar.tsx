@@ -32,6 +32,13 @@ const FolderIcon = (props: { class?: string }) => (
   </svg>
 );
 
+const FolderPlusIcon = (props: { class?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={props.class}>
+    <path d="M12 10v6" /><path d="M9 13h6" />
+    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+  </svg>
+);
+
 const ChevronRightIcon = (props: { class?: string }) => (
   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={props.class}>
     <path d="m9 18 6-6-6-6" />
@@ -79,7 +86,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
       <SidebarGroup>
         <SidebarGroupLabel>Projects</SidebarGroupLabel>
         <SidebarGroupAction title="Add project" onClick={props.onAddProject}>
-          <PlusIcon class="size-4" />
+          <FolderPlusIcon class="size-4" />
         </SidebarGroupAction>
         <SidebarGroupContent>
           <SidebarMenu>
@@ -92,7 +99,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
                     class="text-sidebar-foreground/50"
                     onClick={props.onAddProject}
                   >
-                    <PlusIcon class="size-4 shrink-0" />
+                    <FolderPlusIcon class="size-4 shrink-0" />
                     <span class="truncate">Add a project</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
